@@ -1,0 +1,1 @@
+SHOW_PLAYER_HITBOX = True
