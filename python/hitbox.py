@@ -22,6 +22,11 @@ class HitBox:
         self.calculate_coords()
         return self.self_coords
 
+    def contains(self, x, y):
+        """Проверяет, лежит ли точка внутри хитбокса или на его границе."""
+        (left, top), (right, bottom) = self.get_coords()
+        return left <= x <= right and bottom <= y <= top
+
     def allowed_step(self, axis, step, walls=None):
         """Ограничивает шаг до ближайшей стены. Стена задана двумя углами."""
         (left, top), (right, bottom) = self.get_coords()

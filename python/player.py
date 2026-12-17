@@ -1,15 +1,44 @@
+from functools import cache
+
 import arcade
 
 from hitbox import HitBox
-from settings import SHOW_PLAYER_HITBOX
+from settings import ASSETS, SHOW_PLAYER_HITBOX
+
+
+SPRITES = f"{ASSETS}/sprites/ash"
+FRAME_COUNT = 24
+# Общие границы всех поз с плащом и клинком в обоих направлениях.
+PLAYER_SCALE = 1.5
+PLAYER_SIZE = (52 * PLAYER_SCALE, 42 * PLAYER_SCALE)
+JUMP_SPEED = 17
+
+
+@cache
+def load_animations():
+    idle = arcade.load_texture(f"{SPRITES}/ash.png")
+    animations = {
+        ("idle", "right"): [idle],
+        ("idle", "left"): [idle.flip_left_right()],
+    }
+    for action in ("run", "jump", "jump_move", "fall", "fall_move"):
+        for side in ("left", "right"):
+            folder = f"{SPRITES}/{action}/{side}"
+            animations[action, side] = [
+                arcade.load_texture(f"{folder}/{number:02d}.png")
+                for number in range(1, FRAME_COUNT + 1)
+            ]
+    return animations
 
 
 class Player:
     def __init__(self, screen_width, builder=None):
-        self.radius = 20
-        self.coord = [screen_width / 2, self.radius]
-        size = (2 * self.radius, 2 * self.radius)
-        self.hitbox = HitBox(self.coord, size, size, builder)
+        self.coord = [screen_width / 2, PLAYER_SIZE[1] / 2]
+        self.hitbox = HitBox(self.coord, PLAYER_SIZE, PLAYER_SIZE, builder)
+        self.animations = load_animations()
+        self.action = "idle"
+        self.side = "right"
+        self.frame = 0
         self.vrt_speed = 0
         self.grz_speed = 0
         self.pressed_left = set()
@@ -18,7 +47,22 @@ class Player:
         self.active_space = False
 
     def draw(self):
-        arcade.draw_circle_filled(*self.coord, self.radius, arcade.color.WHITE)
+        texture = self.animations[self.action, self.side][self.frame]
+        x, y = self.coord
+        # У портрета и кадров анимации разные поля вокруг персонажа.
+        if self.action == "idle":
+            height = 41.6 * PLAYER_SCALE
+            offset = 3 * PLAYER_SCALE
+        else:
+            height = 48 * PLAYER_SCALE
+            offset = 2 * PLAYER_SCALE
+        if self.side == "right":
+            x -= offset
+        else:
+            x += offset
+        width = height * texture.width / texture.height
+        rect = arcade.rect.XYWH(x, y, width, height)
+        arcade.draw_texture_rect(texture, rect)
         if SHOW_PLAYER_HITBOX:
             (left, top), (right, bottom) = self.hitbox.get_coords()
             bounds = arcade.rect.LRBT(left, right, bottom, top)
@@ -40,10 +84,39 @@ class Player:
         elif key in (arcade.key.D, arcade.key.RIGHT):
             self.pressed_right.discard(key)
 
+    def update_animation(self, dx):
+        if dx > 0:
+            self.side = "right"
+        elif dx < 0:
+            self.side = "left"
+
+        if self.active_jump:
+            # Фаза полёта сохраняется при смене направления в воздухе.
+            if self.vrt_speed >= 0:
+                self.action = "jump"
+                progress = JUMP_SPEED - self.vrt_speed - 1
+            else:
+                self.action = "fall"
+                progress = -self.vrt_speed - 1
+            if dx:
+                self.action += "_move"
+            frame = round(progress * (FRAME_COUNT - 1) / (JUMP_SPEED - 1))
+            self.frame = min(FRAME_COUNT - 1, frame)
+        elif dx:
+            if self.action == "run":
+                self.frame = (self.frame + 1) % FRAME_COUNT
+            else:
+                self.frame = 0
+            self.action = "run"
+        else:
+            self.action = "idle"
+            self.frame = 0
+
     def update(self, screen_width, walls=None):
+        previous_x = self.coord[0]
         if self.active_space and not self.active_jump:
             self.active_jump = True
-            self.vrt_speed = 17
+            self.vrt_speed = JUMP_SPEED
 
         direction = 0
         if self.pressed_right:
@@ -82,3 +155,4 @@ class Player:
             self.active_jump = False
         if self.active_jump:
             self.vrt_speed -= 1
+        self.update_animation(self.coord[0] - previous_x)
