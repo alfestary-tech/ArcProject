@@ -7,27 +7,32 @@ BACKGROUND = f"{ASSETS}/maps/ruins.png"
 STONE = (20, 33, 48)
 GOLD = (255, 202, 97)
 
-# Центр X, высота верхней грани, ширина в окне 1280 × 720.
+# Центр X, высота верхней грани, ширина в координатах мира.
 PLATFORMS = (
     (270, 90, 150),
     (430, 170, 114),
     (660, 110, 96),
     (870, 190, 130),
     (1060, 255, 92),
-    (1210, 375, 120),
-    (990, 475, 126),
-    (770, 413, 94),
-    (540, 513, 100),
-    (310, 455, 134),
-    (105, 550, 170),
+    (1260, 190, 120),
+    (1480, 265, 108),
+    (1680, 340, 124),
+    (1850, 455, 120),
+    (1640, 565, 112),
+    (1420, 510, 100),
+    (1200, 610, 120),
+    (990, 685, 126),
+    (770, 613, 94),
+    (540, 713, 100),
+    (310, 655, 134),
+    (105, 750, 170),
 )
 
 
-def build_parkour(builder, width, height=720):
-    for center, top, span in PLATFORMS:
-        left = (center - span / 2) * width / 1280
-        right = (center + span / 2) * width / 1280
-        y = top * height / 720
+def build_parkour(builder):
+    for center, y, span in PLATFORMS:
+        left = center - span / 2
+        right = center + span / 2
         builder.build(left, y - 18, right, y, figure="rect", color=STONE)
 
 
@@ -37,13 +42,12 @@ def platform_center(platform):
 
 
 class Level:
-    def __init__(self, builder, width, height):
+    def __init__(self, builder):
         self.background = arcade.load_texture(BACKGROUND)
-        self.bounds = arcade.rect.LBWH(0, 0, width, height)
-        build_parkour(builder, width, height)
+        build_parkour(builder)
         self.platforms = builder.list_buildings
         self.shards = set()
-        for index in (1, 5, 8):
+        for index in (1, 8, 14):
             x, y = platform_center(self.platforms[index])
             self.shards.add((x, y + 30))
         self.exit_x, self.exit_y = platform_center(self.platforms[-1])
@@ -57,9 +61,11 @@ class Level:
         if not self.shards and player.hitbox.contains(self.exit_x, self.exit_y):
             self.complete = True
 
+    def draw_background(self, bounds):
+        arcade.draw_texture_rect(self.background, bounds)
+        arcade.draw_rect_filled(bounds, (4, 12, 32, 75))
+
     def draw(self):
-        arcade.draw_texture_rect(self.background, self.bounds)
-        arcade.draw_rect_filled(self.bounds, (4, 12, 32, 75))
         for (left, bottom), (right, top) in self.platforms:
             rect = arcade.rect.LRBT(left, right, bottom, top)
             arcade.draw_rect_filled(rect, STONE)
