@@ -82,16 +82,5 @@ git push -u origin feature/player-movement
 ```bash
 git switch main
 git pull origin main
-git switch feature/player-movement
-git merge main
+git merge feature/player-movement
 ```
-
-Если Git сообщил о конфликте, откройте перечисленные файлы, найдите маркеры `<<<<<<<`, `=======` и `>>>>>>>`, согласуйте нужный итог с автором другого изменения и удалите маркеры. Затем проверьте проект и завершите объединение:
-
-```bash
-git add ИСПРАВЛЕННЫЙ_ФАЙЛ
-git commit
-git push
-```
-
-Если нужно отменить незавершённое объединение, выполните `git merge --abort`. Не перезаписывайте чужие изменения без согласования.
