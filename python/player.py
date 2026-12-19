@@ -3,7 +3,6 @@ from math import ceil, sqrt
 
 import arcade
 
-from attack_animation import attack_pose, draw_hero_attack, smooth
 from hitbox import HitBox
 from settings import (
     ASSETS,
@@ -31,6 +30,7 @@ HIT_TIME = PLAYER_WINDUP + PLAYER_ATTACK_DURATION * PLAYER_HIT_PROGRESS
 ATTACK_END = PLAYER_WINDUP + PLAYER_ATTACK_DURATION
 
 
+# Загружает и сохраняет в памяти кадры движения и атак героя.
 @cache
 def load_animations():
     idle = arcade.load_texture(f"{SPRITES}/ash.png")
@@ -38,7 +38,8 @@ def load_animations():
         ("idle", "right"): [idle],
         ("idle", "left"): [idle.flip_left_right()],
     }
-    for action in ("run", "jump", "jump_move", "fall", "fall_move"):
+    actions = ("run", "jump", "jump_move", "fall", "fall_move", "attack", "stomp")
+    for action in actions:
         for side in ("left", "right"):
             folder = f"{SPRITES}/{action}/{side}"
             animations[action, side] = [
@@ -49,6 +50,7 @@ def load_animations():
 
 
 class Player:
+    # Задаёт точку старта, создаёт хитбокс и загружает анимации героя.
     def __init__(self, screen_width, builder=None, spawn_x=None):
         if spawn_x is None:
             spawn_x = screen_width / 2
@@ -58,6 +60,7 @@ class Player:
         self.animations = load_animations()
         self.respawn()
 
+    # Возвращает героя на старт и сбрасывает здоровье, движение и таймеры.
     def respawn(self):
         self.hp = PLAYER_MAX_HP
         self.coord[:] = self.spawn
@@ -78,14 +81,13 @@ class Player:
         self.stomp_cooldown = 0.0
         self.bounce_top = None
 
+    # Проверяет готовность удара сверху и перекрытие граней при падении.
     def lands_on(self, bounds):
         if self.stomp_cooldown > 0.000001:
             return False
         (left, _), (right, bottom) = self.hitbox.get_coords()
         if not bottom <= bounds.top < self.previous_bottom:
             return False
-
-        # Проверяем перекрытие по X в момент пересечения граней по Y.
         fall = self.previous_bottom - bottom
         progress = (self.previous_bottom - bounds.top) / fall
         dx = self.coord[0] - self.previous_x
@@ -95,6 +97,7 @@ class Player:
         required = (right - left) * PLAYER_STOMP_MIN_OVERLAP
         return overlap_right - overlap_left >= required
 
+    # Запускает удар вниз, отскок от рыцаря и перезарядку.
     def stomp(self, bounds):
         self.coord[1] = bounds.top + self.hitbox.get_down_gran()
         self.previous_bottom = bounds.top
@@ -104,9 +107,9 @@ class Player:
         self.stomp_side = "right" if bounds.x >= self.coord[0] else "left"
         self.active_jump = True
         self.bounce_top = self.coord[1] + PLAYER_STOMP_HEIGHT
-        # При гравитации 1 скорость за подъём даёт путь v + (v-1) + ... + 1.
         self.vrt_speed = ceil((sqrt(1 + 8 * PLAYER_STOMP_HEIGHT) - 1) / 2)
 
+    # Начинает доступный удар клинком и останавливает движение по X.
     def start_attack(self):
         if self.stomp_time > 0:
             return
@@ -116,8 +119,8 @@ class Player:
         self.cooldown = PLAYER_ATTACK_COOLDOWN
         self.grz_speed = 0
 
+    # Обновляет таймеры атак и сообщает, когда проверять удар клинком.
     def advance_attack(self, delta_time):
-        """Возвращает True один раз за взмах, в момент удара."""
         self.cooldown = max(0.0, self.cooldown - delta_time)
         self.stomp_time = max(0.0, self.stomp_time - delta_time)
         self.stomp_cooldown = max(0.0, self.stomp_cooldown - delta_time)
@@ -130,12 +133,14 @@ class Player:
             self.attack_time = None
         return strike
 
+    # Вычисляет зону удара клинком в сторону взгляда героя.
     def attack_bounds(self):
         (left, top), (right, bottom) = self.hitbox.get_coords()
         reach = PLAYER_SIZE[0] * PLAYER_ATTACK_RANGE
         x = right if self.side == "right" else left - reach
         return arcade.rect.LBWH(x, bottom, reach, top - bottom)
 
+    # Проверяет, может ли герой достать рыцаря ударом перед собой.
     def in_strike_range(self, enemy):
         bounds = self.attack_bounds()
         body = enemy.collision_bounds()
@@ -145,10 +150,10 @@ class Player:
             return enemy.center_x >= self.coord[0] and body.left <= bounds.right
         return enemy.center_x <= self.coord[0] and body.right >= bounds.left
 
+    # Рисует героя в покое, при беге, прыжке или падении.
     def draw_movement(self):
         texture = self.animations[self.action, self.side][self.frame]
         x, y = self.coord
-        # У портрета и кадров анимации разные поля вокруг персонажа.
         if self.action == "idle":
             height = 41.6 * PLAYER_SCALE
             offset = 3 * PLAYER_SCALE
@@ -163,14 +168,32 @@ class Player:
         rect = arcade.rect.XYWH(x, y, width, height)
         arcade.draw_texture_rect(texture, rect)
 
+    # Выбирает кадр замаха, выпада или возврата клинка по таймеру.
+    def attack_frame(self):
+        time = self.attack_time
+        if time < PLAYER_WINDUP:
+            return int(12 * time / PLAYER_WINDUP)
+        if time < HIT_TIME:
+            progress = (time - PLAYER_WINDUP) / (HIT_TIME - PLAYER_WINDUP)
+            return 12 + int(4 * progress)
+        progress = (time - HIT_TIME) / (ATTACK_END - HIT_TIME)
+        return min(23, 16 + int(8 * progress))
+
+    # Рисует выбранный спрайт обычного удара или удара вниз.
+    def draw_attack(self, action, side, frame):
+        texture = self.animations[action, side][frame]
+        scale = PLAYER_SCALE / 4
+        rect = arcade.rect.XYWH(
+            *self.coord, texture.width * scale, texture.height * scale
+        )
+        arcade.draw_texture_rect(texture, rect)
+
+    # Выбирает, как отрисовать героя и какие хитбоксы показать.
     def draw(self):
         if self.stomp_time > 0:
             progress = 1 - self.stomp_time / PLAYER_STOMP_DURATION
-            # В первые мгновения клинок идёт вниз, затем рука возвращается.
-            down = 1 - smooth((progress - 0.25) / 0.75)
-            if progress < 0.25:
-                down = 0.65 + 0.35 * smooth(progress / 0.25)
-            draw_hero_attack(self.coord, self.stomp_side, 0, 0, down)
+            frame = min(FRAME_COUNT - 1, int(progress * FRAME_COUNT))
+            self.draw_attack("stomp", self.stomp_side, frame)
         elif self.attack_time is None:
             self.draw_movement()
         else:
@@ -181,15 +204,13 @@ class Player:
                     color = (65, 255, 170)
                 arcade.draw_rect_filled(bounds, (*color, 85))
                 arcade.draw_rect_outline(bounds, color, 2)
-            wind, thrust = attack_pose(
-                self.attack_time, PLAYER_WINDUP, HIT_TIME, ATTACK_END
-            )
-            draw_hero_attack(self.coord, self.side, wind, thrust)
+            self.draw_attack("attack", self.side, self.attack_frame())
         if SHOW_PLAYER_HITBOX:
             (left, top), (right, bottom) = self.hitbox.get_coords()
             bounds = arcade.rect.LRBT(left, right, bottom, top)
             arcade.draw_rect_outline(bounds, arcade.color.RED, 1)
 
+    # Запоминает нажатые клавиши движения и прыжка.
     def on_key_press(self, key):
         if key == arcade.key.SPACE:
             self.active_space = True
@@ -198,6 +219,7 @@ class Player:
         elif key in (arcade.key.D, arcade.key.RIGHT):
             self.pressed_right.add(key)
 
+    # Убирает отпущенную клавишу из активных команд героя.
     def on_key_release(self, key):
         if key == arcade.key.SPACE:
             self.active_space = False
@@ -206,6 +228,7 @@ class Player:
         elif key in (arcade.key.D, arcade.key.RIGHT):
             self.pressed_right.discard(key)
 
+    # Определяет направление взгляда, состояние движения и кадр.
     def update_animation(self, dx):
         if dx > 0:
             self.side = "right"
@@ -234,6 +257,7 @@ class Player:
             self.action = "idle"
             self.frame = 0
 
+    # Рассчитывает движение, прыжок и отскок с учётом столкновений.
     def update(self, screen_width, walls=None):
         self.previous_x = self.coord[0]
         self.previous_bottom = self.coord[1] - self.hitbox.get_down_gran()

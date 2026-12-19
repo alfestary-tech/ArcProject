@@ -47,6 +47,7 @@ PLATFORMS = (
 )
 
 
+# Строит через Builder все площадки из списка PLATFORMS.
 def build_parkour(builder):
     for center, y, span in PLATFORMS:
         left = center - span / 2
@@ -54,12 +55,14 @@ def build_parkour(builder):
         builder.build(left, y - 18, right, y, figure="rect", color=STONE)
 
 
+# Находит середину верхней грани платформы для размещения объектов.
 def platform_center(platform):
     (left, _), (right, top) = platform
     return (left + right) / 2, top
 
 
 class Level:
+    # Строит уровень, расставляет рыцарей и осколки, задаёт точку выхода.
     def __init__(self, builder):
         self.background = arcade.load_texture(BACKGROUND)
         build_parkour(builder)
@@ -76,6 +79,7 @@ class Level:
         self.exit_x, self.exit_y = platform_center(self.platforms[-1])
         self.complete = False
 
+    # Проверяет номера и выдаёт выбранные площадки без повторов.
     def selected_platforms(self, numbers):
         count = len(self.platforms)
         for number in dict.fromkeys(numbers):
@@ -85,6 +89,7 @@ class Level:
                 )
             yield self.platforms[number - 1]
 
+    # Выбирает рыцаря, чьё здоровье нужно показать на экране.
     def nearby_enemy(self, player):
         for enemy in self.enemies:
             if enemy.player_on_platform(player) or player.in_strike_range(enemy):
@@ -93,6 +98,7 @@ class Level:
                 return enemy
         return None
 
+    # Снимает здоровье рыцаря и при нуле запускает анимацию смерти.
     def damage_enemy(self, enemy, damage):
         enemy.hp = max(0, enemy.hp - damage)
         if enemy.hp == 0:
@@ -100,8 +106,8 @@ class Level:
             enemy.start_death()
             self.dying_enemies.append(enemy)
 
+    # Обрабатывает бой, возрождение героя, сбор осколков и победу.
     def update(self, player, delta_time=1 / 60):
-        """Возвращает True при возрождении после удара рыцаря."""
         for enemy in self.dying_enemies.copy():
             if enemy.advance_death(delta_time):
                 self.dying_enemies.remove(enemy)
@@ -134,10 +140,12 @@ class Level:
             self.complete = True
         return False
 
+    # Рисует фон по размеру окна и слегка затемняет его.
     def draw_background(self, bounds):
         arcade.draw_texture_rect(self.background, bounds)
         arcade.draw_rect_filled(bounds, (4, 12, 32, 75))
 
+    # Рисует платформы, рыцарей, их хитбоксы, осколки и портал.
     def draw(self):
         for (left, bottom), (right, top) in self.platforms:
             rect = arcade.rect.LRBT(left, right, bottom, top)

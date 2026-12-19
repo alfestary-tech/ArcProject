@@ -1,6 +1,7 @@
+from functools import cache
+
 import arcade
 
-from attack_animation import attack_pose
 from settings import (
     ASSETS,
     ENEMY_ATTACK_COOLDOWN,
@@ -15,53 +16,52 @@ from settings import (
 
 
 SPRITES = f"{ASSETS}/ruin_knight"
+SPRITE_HEIGHT = 53  # Высота фигуры без прозрачных полей.
 WALK_FRAMES = 6
 IDLE_FRAMES = 4
-ATTACK_FRAMES = 6
+ATTACK_FRAMES = 24
 DEATH_FRAMES = 4
-# На третьем кадре рыцарь вытягивает руку для удара.
-HIT_TIME = ENEMY_WINDUP + 2 * ENEMY_ATTACK_DURATION / ATTACK_FRAMES
+HIT_TIME = ENEMY_WINDUP + ENEMY_ATTACK_DURATION / 3
 ATTACK_END = ENEMY_WINDUP + ENEMY_ATTACK_DURATION
 FRAME_DURATION = 0.12
 ENEMY_WIDTH = PLAYER_SIZE[0] * ENEMY_SIZE_RATIO
 ENEMY_HEIGHT = PLAYER_SIZE[1] * ENEMY_SIZE_RATIO
 
 
-class RuinKnight(arcade.Sprite):
-    """Обычный противник, патрулирующий выбранную платформу."""
-
-    def __init__(self, platform, patrol_speed=63):
-        self.frames = {"right": {}, "left": {}}
-        self.foot_offsets = {}
-        max_height = 0
+# Готовит общий набор текстур для всех действий и направлений рыцарей.
+@cache
+def load_frames():
+    """Загружаем общие кадры для всех рыцарей один раз."""
+    frames = {}
+    for side in ("right", "left"):
+        suffix = "_left" if side == "left" else ""
         for action, count in (
             ("walk", WALK_FRAMES),
             ("idle", IDLE_FRAMES),
-            ("attack", ATTACK_FRAMES),
             ("death", DEATH_FRAMES),
         ):
-            for side in ("right", "left"):
-                suffix = "" if side == "right" else "_left"
-                self.frames[side][action] = [
-                    arcade.load_texture(f"{SPRITES}/{action}_{index}{suffix}.png")
-                    for index in range(count)
-                ]
-                for texture in self.frames[side][action]:
-                    # Отсекаем полупрозрачную тень под сапогами.
-                    alpha = texture.image.getchannel("A")
-                    # Последние кадры смерти уже полупрозрачны.
-                    threshold = round(alpha.getextrema()[1] * 180 / 255)
-                    mask = alpha.point(lambda a: 255 if a >= threshold else 0)
-                    _, head, _, bottom = mask.getbbox()
-                    if action in ("idle", "walk"):
-                        max_height = max(max_height, bottom - head)
-                    self.foot_offsets[texture] = bottom - texture.height / 2
+            frames[side, action] = [
+                arcade.load_texture(f"{SPRITES}/{action}_{i}{suffix}.png")
+                for i in range(count)
+            ]
+        frames[side, "attack"] = [
+            arcade.load_texture(f"{SPRITES}/attack/{side}/{i:02d}.png")
+            for i in range(1, ATTACK_FRAMES + 1)
+        ]
+    return frames
 
-        super().__init__(self.frames["right"]["idle"][0])
+
+class RuinKnight(arcade.Sprite):
+    """Обычный противник, патрулирующий выбранную платформу."""
+
+    # Размещает рыцаря на платформе и задаёт границы патруля.
+    def __init__(self, platform, patrol_speed=63):
+        self.frames = load_frames()
+        super().__init__(self.frames["right", "idle"][0])
         self.hp = ENEMY_MAX_HP
 
         (left, _), (right, top) = platform
-        self.scale = ENEMY_HEIGHT / max_height
+        self.scale = ENEMY_HEIGHT / SPRITE_HEIGHT
         half_width = ENEMY_WIDTH / 2
         self.left_limit = left + half_width
         self.right_limit = right - half_width
@@ -69,7 +69,7 @@ class RuinKnight(arcade.Sprite):
         self.platform_left = left
         self.platform_right = right
         self.platform_top = top
-        self.center_y = top + self.foot_offsets[self.texture] * self.scale_y
+        self.center_y = top + ENEMY_HEIGHT / 2
         self.facing = 1
         self.patrol_speed = patrol_speed
         self.animation_time = 0.0
@@ -77,6 +77,7 @@ class RuinKnight(arcade.Sprite):
         self.attack_time = None
         self.cooldown = 0.0
 
+    # Проверяет, стоит ли герой на платформе этого рыцаря.
     def player_on_platform(self, player):
         (left, _), (right, bottom) = player.hitbox.get_coords()
         return (
@@ -86,6 +87,7 @@ class RuinKnight(arcade.Sprite):
             and right > self.platform_left
         )
 
+    # Управляет патрулём, преследованием героя и атакой рыцаря.
     def update(self, delta_time=1 / 60, player=None):
         """Возвращает True только в момент успешного удара."""
         self.cooldown = max(0.0, self.cooldown - delta_time)
@@ -102,7 +104,9 @@ class RuinKnight(arcade.Sprite):
                 if self.cooldown <= 0.000001:
                     self.attack_time = 0.0
                     self.cooldown = ENEMY_ATTACK_COOLDOWN
-                self.update_texture("idle", 0)
+                    self.update_texture("attack", 0)
+                else:
+                    self.update_texture("idle", 0)
                 return False
             step = min(step, gap)
 
@@ -119,6 +123,7 @@ class RuinKnight(arcade.Sprite):
         self.update_texture("walk", frame)
         return False
 
+    # Продвигает таймер атаки и проверяет попадание в момент удара.
     def advance_attack(self, delta_time, player):
         previous = self.attack_time
         self.attack_time += delta_time
@@ -131,26 +136,28 @@ class RuinKnight(arcade.Sprite):
             self.attack_time = None
             self.update_texture("idle", 0)
         else:
-            # В наборе атаки две уникальные позы: щит и вытянутая рука.
-            wind, thrust = self.attack_pose()
-            if thrust > 0.1:
-                self.update_texture("attack", 2)
-            elif wind > 0.1:
-                self.update_texture("attack", 0)
-            else:
-                self.update_texture("idle", 0)
+            self.update_texture("attack", self.attack_frame())
         return hit
 
-    def attack_pose(self):
-        return attack_pose(
-            self.attack_time, ENEMY_WINDUP, HIT_TIME, ATTACK_END
-        )
+    # Выбирает номер кадра по времени, прошедшему с начала атаки.
+    def attack_frame(self):
+        # Первые 15 кадров — подготовка, на 19-м кулак достигает цели.
+        time = self.attack_time
+        if time < ENEMY_WINDUP:
+            return int(15 * time / ENEMY_WINDUP)
+        if time < HIT_TIME:
+            progress = (time - ENEMY_WINDUP) / (HIT_TIME - ENEMY_WINDUP)
+            return 15 + int(3 * progress)
+        progress = (time - HIT_TIME) / (ATTACK_END - HIT_TIME)
+        return min(ATTACK_FRAMES - 1, 18 + int(6 * progress))
 
+    # Прерывает атаку и переключает рыцаря на первый кадр смерти.
     def start_death(self):
         self.attack_time = None
         self.animation_time = 0.0
         self.update_texture("death", 0)
 
+    # Меняет кадры падения и постепенно скрывает погибшего рыцаря.
     def advance_death(self, delta_time):
         """Возвращает True, когда рыцаря можно убрать с экрана."""
         self.animation_time += delta_time
@@ -162,22 +169,17 @@ class RuinKnight(arcade.Sprite):
         self.alpha = round(255 * min(1, DEATH_FRAMES * (1 - progress)))
         return False
 
+    # Рисует текущий кадр рыцаря с учётом его прозрачности.
     def draw_body(self):
-        x, y = self.position
-        if self.attack_time is not None:
-            wind, thrust = self.attack_pose()
-            # Сдвигаем только изображение, сохраняя координаты рыцаря.
-            reach = ENEMY_WIDTH * ENEMY_ATTACK_RANGE
-            x += self.facing * (reach * 0.7 * thrust - ENEMY_WIDTH * 0.1 * wind)
-        rect = arcade.rect.XYWH(x, y, self.width, self.height)
+        rect = arcade.rect.XYWH(*self.position, self.width, self.height)
         arcade.draw_texture_rect(self.texture, rect, alpha=self.alpha)
 
+    # Подставляет текстуру для действия, направления и номера кадра.
     def update_texture(self, action, frame):
         side = "right" if self.facing > 0 else "left"
-        self.texture = self.frames[side][action][frame]
-        offset = self.foot_offsets[self.texture] * self.scale_y
-        self.center_y = self.platform_top + offset
+        self.texture = self.frames[side, action][frame]
 
+    # Возвращает границы тела рыцаря для проверки ударов героя.
     def collision_bounds(self):
         return arcade.rect.LBWH(
             self.center_x - ENEMY_WIDTH / 2,
@@ -186,12 +188,14 @@ class RuinKnight(arcade.Sprite):
             ENEMY_HEIGHT,
         )
 
+    # Вычисляет прямоугольную зону удара перед рыцарем.
     def attack_bounds(self):
         body = self.collision_bounds()
         reach = ENEMY_WIDTH * ENEMY_ATTACK_RANGE
         left = body.right if self.facing > 0 else body.left - reach
         return arcade.rect.LBWH(left, body.bottom, reach, ENEMY_HEIGHT)
 
+    # Проверяет, находится ли герой перед рыцарем в пределах удара.
     def in_strike_range(self, player):
         bounds = self.attack_bounds()
         (left, top), (right, bottom) = player.hitbox.get_coords()

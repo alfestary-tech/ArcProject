@@ -15,6 +15,7 @@ from settings import (
 
 
 class MyGame(arcade.Window):
+    # Создаёт окно, камеру и надписи для здоровья и прогресса.
     def __init__(self, width, height, title):
         super().__init__(width, height, title, resizable=True)
         self.camera = arcade.Camera2D()
@@ -27,12 +28,14 @@ class MyGame(arcade.Window):
             font_size=16, bold=True, anchor_x="right"
         )
 
+    # Готовит героя и уровень к началу игры или перезапуску.
     def setup(self):
         self.builder = Builder()
         self.player = Player(WORLD_WIDTH, self.builder, spawn_x=64)
         self.level = Level(self.builder)
         self.on_resize(self.width, self.height)
 
+    # Подстраивает камеру и положение надписей под размер окна.
     def on_resize(self, width, height):
         if not hasattr(self, "level") or not width or not height:
             return
@@ -43,6 +46,7 @@ class MyGame(arcade.Window):
         self.enemy_hp.x = width - 20
         self.follow_player()
 
+    # Ведёт камеру за героем и ограничивает обзор границами мира.
     def follow_player(self, delta_time=None):
         x, y = self.player.coord
         half_width = self.width / (2 * self.camera.zoom)
@@ -51,14 +55,11 @@ class MyGame(arcade.Window):
             self.camera_target_y = y
         else:
             camera_x, camera_y = self.camera.position
-            # Мелкие перепады между площадками не двигают камеру.
             if not self.player.active_jump:
                 margin = min(80, half_height * 0.25)
                 self.camera_target_y = max(
                     y - margin, min(self.camera_target_y, y + margin)
                 )
-
-            # В полёте следим только при приближении к краю экрана.
             limit = half_height * 0.65
             target_y = max(y - limit, min(self.camera_target_y, y + limit))
             smooth_x = 1 - exp(-10 * delta_time)
@@ -71,6 +72,7 @@ class MyGame(arcade.Window):
         y = max(half_height, min(y, WORLD_HEIGHT - half_height))
         self.camera.position = x, y
 
+    # Рисует фон, игровой мир, героя и интерфейс поверх сцены.
     def on_draw(self):
         self.clear()
         self.default_camera.use()
@@ -93,10 +95,12 @@ class MyGame(arcade.Window):
             self.status.text = "Портал открыт! Поднимись наверх"
         self.status.draw()
 
+    # Запускает удар по левой кнопке мыши, пока уровень не пройден.
     def on_mouse_press(self, x, y, button, modifiers):
         if button == arcade.MOUSE_BUTTON_LEFT and not self.level.complete:
             self.player.start_attack()
 
+    # Обрабатывает режим окна, перезапуск и команды героя.
     def on_key_press(self, key, modifiers):
         if key == arcade.key.F11:
             self.set_fullscreen(not self.fullscreen)
@@ -109,9 +113,11 @@ class MyGame(arcade.Window):
             return
         self.player.on_key_press(key)
 
+    # Сообщает герою, какую клавишу отпустили.
     def on_key_release(self, symbol, modifiers):
         self.player.on_key_release(symbol)
 
+    # Обновляет героя, уровень и камеру за один шаг игры.
     def on_update(self, delta_time):
         if not self.level.complete:
             self.player.update(WORLD_WIDTH)
@@ -121,12 +127,14 @@ class MyGame(arcade.Window):
             self.follow_player(delta_time)
 
 
+# Создаёт и возвращает окно с подготовленным уровнем.
 def setup_game(width=1280, height=720, title="Бездонная пустошь"):
     game = MyGame(width, height, title)
     game.setup()
     return game
 
 
+# Применяет настройку полного экрана и запускает игровой цикл.
 def main():
     game = setup_game()
     if FULLSCREEN:

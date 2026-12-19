@@ -2,9 +2,11 @@ import arcade
 
 
 class Builder:
+    # Создаёт список для хранения координат построенных объектов.
     def __init__(self):
         self.list_buildings = []
 
+    # Рисует фигуру и сохраняет пару её углов в списке построек.
     def build(
         self,
         first_x=None,
@@ -53,5 +55,6 @@ class Builder:
 
         self.list_buildings.append(((first_x, first_y), (second_x, second_y)))
 
+    # Возвращает все постройки для проверки столкновений.
     def check_up_grans(self, coords):
         return self.list_buildings
