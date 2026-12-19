@@ -1,13 +1,25 @@
 from functools import cache
+from math import ceil, sqrt
 
 import arcade
 
+from attack_animation import attack_pose, draw_hero_attack, smooth
 from hitbox import HitBox
 from settings import (
     ASSETS,
+    PLAYER_ATTACK_COOLDOWN,
+    PLAYER_ATTACK_DURATION,
+    PLAYER_ATTACK_RANGE,
+    PLAYER_HIT_PROGRESS,
     PLAYER_MAX_HP,
     PLAYER_SCALE,
     PLAYER_SIZE,
+    PLAYER_STOMP_COOLDOWN,
+    PLAYER_STOMP_DURATION,
+    PLAYER_STOMP_HEIGHT,
+    PLAYER_STOMP_MIN_OVERLAP,
+    PLAYER_WINDUP,
+    SHOW_PLAYER_ATTACK_HITBOX,
     SHOW_PLAYER_HITBOX,
 )
 
@@ -15,6 +27,8 @@ from settings import (
 SPRITES = f"{ASSETS}/sprites/ash"
 FRAME_COUNT = 24
 JUMP_SPEED = 17
+HIT_TIME = PLAYER_WINDUP + PLAYER_ATTACK_DURATION * PLAYER_HIT_PROGRESS
+ATTACK_END = PLAYER_WINDUP + PLAYER_ATTACK_DURATION
 
 
 @cache
@@ -56,8 +70,82 @@ class Player:
         self.pressed_right = set()
         self.active_jump = False
         self.active_space = False
+        self.attack_time = None
+        self.cooldown = 0.0
+        self.previous_x = self.coord[0]
+        self.previous_bottom = self.coord[1] - self.hitbox.get_down_gran()
+        self.stomp_time = 0.0
+        self.stomp_cooldown = 0.0
+        self.bounce_top = None
 
-    def draw(self):
+    def lands_on(self, bounds):
+        if self.stomp_cooldown > 0.000001:
+            return False
+        (left, _), (right, bottom) = self.hitbox.get_coords()
+        if not bottom <= bounds.top < self.previous_bottom:
+            return False
+
+        # Проверяем перекрытие по X в момент пересечения граней по Y.
+        fall = self.previous_bottom - bottom
+        progress = (self.previous_bottom - bounds.top) / fall
+        dx = self.coord[0] - self.previous_x
+        offset = dx * (1 - progress)
+        overlap_left = max(left - offset, bounds.left)
+        overlap_right = min(right - offset, bounds.right)
+        required = (right - left) * PLAYER_STOMP_MIN_OVERLAP
+        return overlap_right - overlap_left >= required
+
+    def stomp(self, bounds):
+        self.coord[1] = bounds.top + self.hitbox.get_down_gran()
+        self.previous_bottom = bounds.top
+        self.attack_time = None
+        self.stomp_time = PLAYER_STOMP_DURATION
+        self.stomp_cooldown = PLAYER_STOMP_COOLDOWN
+        self.stomp_side = "right" if bounds.x >= self.coord[0] else "left"
+        self.active_jump = True
+        self.bounce_top = self.coord[1] + PLAYER_STOMP_HEIGHT
+        # При гравитации 1 скорость за подъём даёт путь v + (v-1) + ... + 1.
+        self.vrt_speed = ceil((sqrt(1 + 8 * PLAYER_STOMP_HEIGHT) - 1) / 2)
+
+    def start_attack(self):
+        if self.stomp_time > 0:
+            return
+        if self.attack_time is not None or self.cooldown > 0.000001:
+            return
+        self.attack_time = 0.0
+        self.cooldown = PLAYER_ATTACK_COOLDOWN
+        self.grz_speed = 0
+
+    def advance_attack(self, delta_time):
+        """Возвращает True один раз за взмах, в момент удара."""
+        self.cooldown = max(0.0, self.cooldown - delta_time)
+        self.stomp_time = max(0.0, self.stomp_time - delta_time)
+        self.stomp_cooldown = max(0.0, self.stomp_cooldown - delta_time)
+        if self.attack_time is None:
+            return False
+        previous = self.attack_time
+        self.attack_time += delta_time
+        strike = previous < HIT_TIME <= self.attack_time
+        if self.attack_time >= ATTACK_END:
+            self.attack_time = None
+        return strike
+
+    def attack_bounds(self):
+        (left, top), (right, bottom) = self.hitbox.get_coords()
+        reach = PLAYER_SIZE[0] * PLAYER_ATTACK_RANGE
+        x = right if self.side == "right" else left - reach
+        return arcade.rect.LBWH(x, bottom, reach, top - bottom)
+
+    def in_strike_range(self, enemy):
+        bounds = self.attack_bounds()
+        body = enemy.collision_bounds()
+        if body.bottom >= bounds.top or body.top <= bounds.bottom:
+            return False
+        if self.side == "right":
+            return enemy.center_x >= self.coord[0] and body.left <= bounds.right
+        return enemy.center_x <= self.coord[0] and body.right >= bounds.left
+
+    def draw_movement(self):
         texture = self.animations[self.action, self.side][self.frame]
         x, y = self.coord
         # У портрета и кадров анимации разные поля вокруг персонажа.
@@ -74,6 +162,29 @@ class Player:
         width = height * texture.width / texture.height
         rect = arcade.rect.XYWH(x, y, width, height)
         arcade.draw_texture_rect(texture, rect)
+
+    def draw(self):
+        if self.stomp_time > 0:
+            progress = 1 - self.stomp_time / PLAYER_STOMP_DURATION
+            # В первые мгновения клинок идёт вниз, затем рука возвращается.
+            down = 1 - smooth((progress - 0.25) / 0.75)
+            if progress < 0.25:
+                down = 0.65 + 0.35 * smooth(progress / 0.25)
+            draw_hero_attack(self.coord, self.stomp_side, 0, 0, down)
+        elif self.attack_time is None:
+            self.draw_movement()
+        else:
+            if SHOW_PLAYER_ATTACK_HITBOX:
+                bounds = self.attack_bounds()
+                color = (90, 195, 255)
+                if self.attack_time >= HIT_TIME:
+                    color = (65, 255, 170)
+                arcade.draw_rect_filled(bounds, (*color, 85))
+                arcade.draw_rect_outline(bounds, color, 2)
+            wind, thrust = attack_pose(
+                self.attack_time, PLAYER_WINDUP, HIT_TIME, ATTACK_END
+            )
+            draw_hero_attack(self.coord, self.side, wind, thrust)
         if SHOW_PLAYER_HITBOX:
             (left, top), (right, bottom) = self.hitbox.get_coords()
             bounds = arcade.rect.LRBT(left, right, bottom, top)
@@ -124,15 +235,16 @@ class Player:
             self.frame = 0
 
     def update(self, screen_width, walls=None):
-        previous_x = self.coord[0]
+        self.previous_x = self.coord[0]
+        self.previous_bottom = self.coord[1] - self.hitbox.get_down_gran()
         if self.active_space and not self.active_jump:
             self.active_jump = True
             self.vrt_speed = JUMP_SPEED
 
         direction = 0
-        if self.pressed_right:
+        if self.attack_time is None and self.pressed_right:
             direction += 1
-        if self.pressed_left:
+        if self.attack_time is None and self.pressed_left:
             direction -= 1
 
         target_speed = 10 * direction
@@ -149,10 +261,16 @@ class Player:
         right_limit = screen_width - self.hitbox.get_right_gran()
         self.coord[0] = min(self.coord[0], right_limit)
         self.coord[0] = max(self.coord[0], self.hitbox.get_left_gran())
+        if self.bounce_top is not None:
+            self.vrt_speed = min(self.vrt_speed, self.bounce_top - self.coord[1])
         dy = self.hitbox.allowed_step(1, self.vrt_speed, walls)
         self.coord[1] += dy
         if dy != self.vrt_speed:
+            self.bounce_top = None
             self.active_jump = self.vrt_speed > 0
+            self.vrt_speed = 0
+        elif self.bounce_top is not None and self.coord[1] >= self.bounce_top:
+            self.bounce_top = None
             self.vrt_speed = 0
         elif (
             not self.active_jump
@@ -166,4 +284,4 @@ class Player:
             self.active_jump = False
         if self.active_jump:
             self.vrt_speed -= 1
-        self.update_animation(self.coord[0] - previous_x)
+        self.update_animation(self.coord[0] - self.previous_x)

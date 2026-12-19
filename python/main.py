@@ -93,6 +93,10 @@ class MyGame(arcade.Window):
             self.status.text = "Портал открыт! Поднимись наверх"
         self.status.draw()
 
+    def on_mouse_press(self, x, y, button, modifiers):
+        if button == arcade.MOUSE_BUTTON_LEFT and not self.level.complete:
+            self.player.start_attack()
+
     def on_key_press(self, key, modifiers):
         if key == arcade.key.F11:
             self.set_fullscreen(not self.fullscreen)

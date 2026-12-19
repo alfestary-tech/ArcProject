@@ -4,6 +4,8 @@ from enemy import HIT_TIME, RuinKnight
 from settings import (
     ASSETS,
     ENEMY_PLATFORMS,
+    PLAYER_STOMP_DAMAGE,
+    SHARD_PLATFORMS,
     SHOW_ENEMY_ATTACK_HITBOX,
     SHOW_ENEMY_HITBOX,
 )
@@ -15,23 +17,33 @@ GOLD = (255, 202, 97)
 
 # Центр X, высота верхней грани, ширина в координатах мира.
 PLATFORMS = (
-    (270, 90, 150),
-    (430, 170, 114),
-    (660, 110, 96),
-    (870, 190, 130),
-    (1060, 255, 92),
-    (1260, 190, 120),
-    (1480, 265, 108),
-    (1680, 340, 124),
-    (1850, 455, 120),
-    (1640, 565, 112),
-    (1420, 510, 100),
-    (1200, 610, 120),
-    (990, 685, 126),
-    (770, 613, 94),
-    (540, 713, 100),
-    (310, 655, 134),
-    (105, 750, 170),
+    # Нижний ярус — вправо.
+    (270, 90, 210),
+    (540, 175, 200),
+    (830, 130, 300),
+    (1120, 205, 190),
+    (1400, 235, 210),
+    (1690, 180, 300),
+    (1980, 245, 190),
+    (2240, 345, 210),
+    # Средний ярус — влево.
+    (1980, 460, 200),
+    (1700, 540, 190),
+    (1410, 485, 300),
+    (1120, 565, 190),
+    (840, 615, 200),
+    (550, 555, 300),
+    (260, 625, 190),
+    (90, 740, 160),
+    # Верхний ярус — вправо к порталу.
+    (350, 850, 200),
+    (630, 930, 190),
+    (920, 870, 300),
+    (1210, 945, 190),
+    (1490, 1010, 200),
+    (1780, 955, 300),
+    (2070, 1030, 190),
+    (2320, 1120, 220),
 )
 
 
@@ -53,12 +65,13 @@ class Level:
         build_parkour(builder)
         self.platforms = builder.list_buildings
         self.enemies = arcade.SpriteList()
+        self.dying_enemies = []
         for platform in self.selected_platforms(ENEMY_PLATFORMS):
             self.enemies.append(RuinKnight(platform))
 
         self.shards = set()
-        for index in (1, 8, 14):
-            x, y = platform_center(self.platforms[index])
+        for platform in self.selected_platforms(SHARD_PLATFORMS):
+            x, y = platform_center(platform)
             self.shards.add((x, y + 30))
         self.exit_x, self.exit_y = platform_center(self.platforms[-1])
         self.complete = False
@@ -74,14 +87,38 @@ class Level:
 
     def nearby_enemy(self, player):
         for enemy in self.enemies:
-            if enemy.player_on_platform(player):
+            if enemy.player_on_platform(player) or player.in_strike_range(enemy):
                 return enemy
             if enemy.attack_time is not None and enemy.in_strike_range(player):
                 return enemy
         return None
 
+    def damage_enemy(self, enemy, damage):
+        enemy.hp = max(0, enemy.hp - damage)
+        if enemy.hp == 0:
+            self.enemies.remove(enemy)
+            enemy.start_death()
+            self.dying_enemies.append(enemy)
+
     def update(self, player, delta_time=1 / 60):
         """Возвращает True при возрождении после удара рыцаря."""
+        for enemy in self.dying_enemies.copy():
+            if enemy.advance_death(delta_time):
+                self.dying_enemies.remove(enemy)
+
+        strike = player.advance_attack(delta_time)
+        for enemy in self.enemies:
+            bounds = enemy.collision_bounds()
+            if player.lands_on(bounds):
+                player.stomp(bounds)
+                self.damage_enemy(enemy, PLAYER_STOMP_DAMAGE)
+                break
+        else:
+            if strike:
+                for enemy in list(self.enemies):
+                    if player.in_strike_range(enemy):
+                        self.damage_enemy(enemy, 1)
+
         for enemy in self.enemies:
             if enemy.update(delta_time, player):
                 player.hp -= 1
@@ -109,6 +146,8 @@ class Level:
             for x in (left + 9, right - 9):
                 arcade.draw_circle_filled(x, bottom + 7, 2, GOLD)
 
+        for enemy in self.dying_enemies:
+            enemy.draw_body()
         for enemy in self.enemies:
             enemy.draw_body()
             if SHOW_ENEMY_HITBOX:
