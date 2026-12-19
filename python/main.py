@@ -5,19 +5,31 @@ import arcade
 from builder import Builder
 from level import Level
 from player import Player
-from settings import FULLSCREEN, WORLD_HEIGHT, WORLD_WIDTH
+from settings import (
+    ENEMY_MAX_HP,
+    FULLSCREEN,
+    PLAYER_MAX_HP,
+    WORLD_HEIGHT,
+    WORLD_WIDTH,
+)
 
 
 class MyGame(arcade.Window):
     def __init__(self, width, height, title):
         super().__init__(width, height, title, resizable=True)
         self.camera = arcade.Camera2D()
-        self.status = arcade.Text("", 20, height - 33, font_size=14)
+        self.status = arcade.Text("", 20, height - 65, font_size=14)
+        self.player_hp = arcade.Text(
+            "", 20, height - 33, color=(110, 255, 195), font_size=16, bold=True
+        )
+        self.enemy_hp = arcade.Text(
+            "", width - 20, height - 33, color=(255, 155, 110),
+            font_size=16, bold=True, anchor_x="right"
+        )
 
     def setup(self):
         self.builder = Builder()
-        self.player = Player(WORLD_WIDTH, self.builder)
-        self.player.coord[0] = 64
+        self.player = Player(WORLD_WIDTH, self.builder, spawn_x=64)
         self.level = Level(self.builder)
         self.on_resize(self.width, self.height)
 
@@ -26,7 +38,9 @@ class MyGame(arcade.Window):
             return
         self.camera.match_window()
         self.camera.zoom = max(width / 1280, height / WORLD_HEIGHT)
-        self.status.y = height - 33
+        self.status.y = height - 65
+        self.player_hp.y = self.enemy_hp.y = height - 33
+        self.enemy_hp.x = width - 20
         self.follow_player()
 
     def follow_player(self, delta_time=None):
@@ -65,6 +79,12 @@ class MyGame(arcade.Window):
         self.level.draw()
         self.player.draw()
         self.default_camera.use()
+        self.player_hp.text = f"Пепел   {self.player.hp}/{PLAYER_MAX_HP} HP"
+        self.player_hp.draw()
+        enemy = self.level.nearby_enemy(self.player)
+        if enemy is not None:
+            self.enemy_hp.text = f"Рыцарь   {enemy.hp}/{ENEMY_MAX_HP} HP"
+            self.enemy_hp.draw()
         if self.level.complete:
             self.status.text = "Уровень пройден!   R — сыграть снова"
         elif self.level.shards:
@@ -91,7 +111,9 @@ class MyGame(arcade.Window):
     def on_update(self, delta_time):
         if not self.level.complete:
             self.player.update(WORLD_WIDTH)
-            self.level.update(self.player)
+            if self.level.update(self.player, delta_time):
+                self.follow_player()
+                return
             self.follow_player(delta_time)
 
 

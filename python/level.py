@@ -1,6 +1,12 @@
 import arcade
 
-from settings import ASSETS
+from enemy import HIT_TIME, RuinKnight
+from settings import (
+    ASSETS,
+    ENEMY_PLATFORMS,
+    SHOW_ENEMY_ATTACK_HITBOX,
+    SHOW_ENEMY_HITBOX,
+)
 
 
 BACKGROUND = f"{ASSETS}/maps/ruins.png"
@@ -46,6 +52,10 @@ class Level:
         self.background = arcade.load_texture(BACKGROUND)
         build_parkour(builder)
         self.platforms = builder.list_buildings
+        self.enemies = arcade.SpriteList()
+        for platform in self.selected_platforms(ENEMY_PLATFORMS):
+            self.enemies.append(RuinKnight(platform))
+
         self.shards = set()
         for index in (1, 8, 14):
             x, y = platform_center(self.platforms[index])
@@ -53,13 +63,39 @@ class Level:
         self.exit_x, self.exit_y = platform_center(self.platforms[-1])
         self.complete = False
 
-    def update(self, player):
+    def selected_platforms(self, numbers):
+        count = len(self.platforms)
+        for number in dict.fromkeys(numbers):
+            if type(number) is not int or not 1 <= number <= count:
+                raise ValueError(
+                    f"Номер платформы {number} должен быть от 1 до {count}"
+                )
+            yield self.platforms[number - 1]
+
+    def nearby_enemy(self, player):
+        for enemy in self.enemies:
+            if enemy.player_on_platform(player):
+                return enemy
+            if enemy.attack_time is not None and enemy.in_strike_range(player):
+                return enemy
+        return None
+
+    def update(self, player, delta_time=1 / 60):
+        """Возвращает True при возрождении после удара рыцаря."""
+        for enemy in self.enemies:
+            if enemy.update(delta_time, player):
+                player.hp -= 1
+        if player.hp <= 0:
+            player.respawn()
+            return True
+
         for shard in self.shards.copy():
             if player.hitbox.contains(*shard):
                 self.shards.remove(shard)
 
         if not self.shards and player.hitbox.contains(self.exit_x, self.exit_y):
             self.complete = True
+        return False
 
     def draw_background(self, bounds):
         arcade.draw_texture_rect(self.background, bounds)
@@ -73,6 +109,22 @@ class Level:
             for x in (left + 9, right - 9):
                 arcade.draw_circle_filled(x, bottom + 7, 2, GOLD)
 
+        for enemy in self.enemies:
+            enemy.draw_body()
+            if SHOW_ENEMY_HITBOX:
+                arcade.draw_rect_outline(
+                    enemy.collision_bounds(), arcade.color.RED, 1
+                )
+            if SHOW_ENEMY_ATTACK_HITBOX and enemy.attack_time is not None:
+                bounds = enemy.attack_bounds()
+                if enemy.attack_time < HIT_TIME:
+                    fill = (255, 155, 0, 65)
+                    outline = arcade.color.ORANGE
+                else:
+                    fill = (255, 30, 30, 135)
+                    outline = arcade.color.RED
+                arcade.draw_rect_filled(bounds, fill)
+                arcade.draw_rect_outline(bounds, outline, 2)
         for x, y in self.shards:
             arcade.draw_circle_filled(x, y, 18, (255, 191, 59, 60))
             arcade.draw_polygon_filled(

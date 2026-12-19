@@ -3,14 +3,17 @@ from functools import cache
 import arcade
 
 from hitbox import HitBox
-from settings import ASSETS, SHOW_PLAYER_HITBOX
+from settings import (
+    ASSETS,
+    PLAYER_MAX_HP,
+    PLAYER_SCALE,
+    PLAYER_SIZE,
+    SHOW_PLAYER_HITBOX,
+)
 
 
 SPRITES = f"{ASSETS}/sprites/ash"
 FRAME_COUNT = 24
-# Общие границы всех поз с плащом и клинком в обоих направлениях.
-PLAYER_SCALE = 1.5
-PLAYER_SIZE = (52 * PLAYER_SCALE, 42 * PLAYER_SCALE)
 JUMP_SPEED = 17
 
 
@@ -32,10 +35,18 @@ def load_animations():
 
 
 class Player:
-    def __init__(self, screen_width, builder=None):
-        self.coord = [screen_width / 2, PLAYER_SIZE[1] / 2]
+    def __init__(self, screen_width, builder=None, spawn_x=None):
+        if spawn_x is None:
+            spawn_x = screen_width / 2
+        self.spawn = (spawn_x, PLAYER_SIZE[1] / 2)
+        self.coord = list(self.spawn)
         self.hitbox = HitBox(self.coord, PLAYER_SIZE, PLAYER_SIZE, builder)
         self.animations = load_animations()
+        self.respawn()
+
+    def respawn(self):
+        self.hp = PLAYER_MAX_HP
+        self.coord[:] = self.spawn
         self.action = "idle"
         self.side = "right"
         self.frame = 0
