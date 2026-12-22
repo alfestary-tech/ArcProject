@@ -3,24 +3,25 @@ from math import ceil, sqrt
 
 import arcade
 
+from dir_path import ASSETS
 from hitbox import HitBox
-from settings import (
-    ASSETS,
-    PLAYER_ATTACK_COOLDOWN,
-    PLAYER_ATTACK_DURATION,
-    PLAYER_ATTACK_RANGE,
-    PLAYER_HIT_PROGRESS,
-    PLAYER_MAX_HP,
-    PLAYER_SCALE,
-    PLAYER_SIZE,
-    PLAYER_STOMP_COOLDOWN,
-    PLAYER_STOMP_DURATION,
-    PLAYER_STOMP_HEIGHT,
-    PLAYER_STOMP_MIN_OVERLAP,
-    PLAYER_WINDUP,
-    SHOW_PLAYER_ATTACK_HITBOX,
-    SHOW_PLAYER_HITBOX,
-)
+from settings import player_settings
+
+
+PLAYER_ATTACK_COOLDOWN = player_settings["attack_cooldown"]
+PLAYER_ATTACK_DURATION = player_settings["attack_duration"]
+PLAYER_ATTACK_RANGE = player_settings["attack_range"]
+PLAYER_HIT_PROGRESS = player_settings["hit_progress"]
+PLAYER_MAX_HP = player_settings["max_hp"]
+PLAYER_SCALE = player_settings["scale"]
+PLAYER_SIZE = player_settings["size"]
+PLAYER_STOMP_COOLDOWN = player_settings["stomp_cooldown"]
+PLAYER_STOMP_DURATION = player_settings["stomp_duration"]
+PLAYER_STOMP_HEIGHT = player_settings["stomp_height"]
+PLAYER_STOMP_MIN_OVERLAP = player_settings["stomp_min_overlap"]
+PLAYER_WINDUP = player_settings["windup"]
+SHOW_PLAYER_ATTACK_HITBOX = player_settings["show_attack_hitbox"]
+SHOW_PLAYER_HITBOX = player_settings["show_hitbox"]
 
 
 SPRITES = f"{ASSETS}/sprites/ash"

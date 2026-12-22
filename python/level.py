@@ -1,14 +1,15 @@
 import arcade
 
+from dir_path import ASSETS
 from enemy import HIT_TIME, RuinKnight
-from settings import (
-    ASSETS,
-    ENEMY_PLATFORMS,
-    PLAYER_STOMP_DAMAGE,
-    SHARD_PLATFORMS,
-    SHOW_ENEMY_ATTACK_HITBOX,
-    SHOW_ENEMY_HITBOX,
-)
+from settings import enemy_settings, player_settings, settings
+
+
+ENEMY_PLATFORMS = settings["enemy_platforms"]
+PLAYER_STOMP_DAMAGE = player_settings["stomp_damage"]
+SHARD_PLATFORMS = settings["shard_platforms"]
+SHOW_ENEMY_ATTACK_HITBOX = enemy_settings["show_attack_hitbox"]
+SHOW_ENEMY_HITBOX = enemy_settings["show_hitbox"]
 
 
 BACKGROUND = f"{ASSETS}/maps/ruins.png"

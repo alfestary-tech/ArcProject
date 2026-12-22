@@ -2,17 +2,18 @@ from functools import cache
 
 import arcade
 
-from settings import (
-    ASSETS,
-    ENEMY_ATTACK_COOLDOWN,
-    ENEMY_ATTACK_DURATION,
-    ENEMY_ATTACK_RANGE,
-    ENEMY_DEATH_DURATION,
-    ENEMY_MAX_HP,
-    ENEMY_SIZE_RATIO,
-    ENEMY_WINDUP,
-    PLAYER_SIZE,
-)
+from dir_path import ASSETS
+from settings import enemy_settings, player_settings
+
+
+ENEMY_ATTACK_COOLDOWN = enemy_settings["attack_cooldown"]
+ENEMY_ATTACK_DURATION = enemy_settings["attack_duration"]
+ENEMY_ATTACK_RANGE = enemy_settings["attack_range"]
+ENEMY_DEATH_DURATION = enemy_settings["death_duration"]
+ENEMY_MAX_HP = enemy_settings["max_hp"]
+ENEMY_SIZE_RATIO = enemy_settings["size_ratio"]
+ENEMY_WINDUP = enemy_settings["windup"]
+PLAYER_SIZE = player_settings["size"]
 
 
 SPRITES = f"{ASSETS}/ruin_knight"

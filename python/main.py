@@ -5,13 +5,14 @@ import arcade
 from builder import Builder
 from level import Level
 from player import Player
-from settings import (
-    ENEMY_MAX_HP,
-    FULLSCREEN,
-    PLAYER_MAX_HP,
-    WORLD_HEIGHT,
-    WORLD_WIDTH,
-)
+from settings import enemy_settings, player_settings, settings
+
+
+PLAYER_MAX_HP = player_settings["max_hp"]
+ENEMY_MAX_HP = enemy_settings["max_hp"]
+FULLSCREEN = settings["fullscreen"]
+WORLD_HEIGHT = settings["world_height"]
+WORLD_WIDTH = settings["world_width"]
 
 
 class MyGame(arcade.Window):

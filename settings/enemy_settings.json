@@ -1,7 +1,7 @@
 {
     "max_hp": 2,
     "death_duration": 0.8,
-    "sizre_ratio": 0.9,
+    "size_ratio": 0.9,
     "attack_range": 0.5,
     "windup": 0.5,
     "attack_duration": 0.3,
