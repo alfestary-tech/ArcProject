@@ -1,0 +1,21 @@
+{
+    "max_hp": 1000,
+    "scale": 1.5,
+    "size": [
+        78,
+        63
+    ],
+    "attack_range": 0.3333333333333333,
+    "windup": 0.2,
+    "attack_duration": 0.2,
+    "attack_cooldown": 1.0,
+    "hit_progress": 0.3333333333333333,
+    "stomp_damage": 2,
+    "stomp_cooldown": 5.0,
+    "stomp_height": 63,
+    "stomp_min_overlap": 0.5,
+    "stomp_duration": 0.22,
+    "show_hitbox": true,
+    "show_attack_hitbox": true
+}
+

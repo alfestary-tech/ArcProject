@@ -1,0 +1,7 @@
+{
+    "fullscreen": true,
+    "world_width": 2480,
+    "world_height": 1440,
+    "shard_platforms": [7, 15, 23],
+    "enemy_platforms": [3, 6, 11, 14, 19, 22]
+}
