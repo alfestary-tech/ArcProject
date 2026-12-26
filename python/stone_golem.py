@@ -3,8 +3,11 @@ from functools import cache
 import arcade
 
 from dir_path import ASSETS
+from enemy import ENEMY_DEATH_DURATION, ENEMY_HEIGHT, ENEMY_WIDTH, RuinKnight
 from settings import enemy_settings
-from enemy import DEATH_FRAMES, ENEMY_HEIGHT, ENEMY_WIDTH, RuinKnight
+
+
+FRAME_COUNT = 16
 
 
 class StoneGolem(RuinKnight):
@@ -23,22 +26,31 @@ class StoneGolem(RuinKnight):
     def __init__(self, platform, patrol_speed=38):
         super().__init__(platform, patrol_speed)
         self.attack_kind = "slam"
+        self.loop_action = None
 
-    # Загружает пять поз для каждого направления один раз.
+    # Загружает кадры один раз и отражает их для движения влево.
     @staticmethod
     @cache
     def get_frames():
         frames = {}
-        names = {"idle": 0, "walk": 1, "windup": 2, "slam": 3, "punch": 4}
-        for side in ("right", "left"):
-            suffix = "_left" if side == "left" else ""
-            for action, number in names.items():
-                texture = arcade.load_texture(
-                    f"{ASSETS}/stone_golem/{number:02d}{suffix}.png"
-                )
-                frames[side, action] = [texture]
-            frames[side, "death"] = [frames[side, "idle"][0]] * DEATH_FRAMES
+        for action in ("idle", "walk", "punch", "slam", "death"):
+            right = [
+                arcade.load_texture(f"{ASSETS}/stone_golem/{action}/{i:02d}.png")
+                for i in range(1, FRAME_COUNT + 1)
+            ]
+            frames["right", action] = right
+            frames["left", action] = [frame.flip_left_right() for frame in right]
         return frames
+
+    # Повторяет цикл шага или дыхания с учётом времени между кадрами.
+    def animate_loop(self, action, delta_time):
+        if self.loop_action != action:
+            self.loop_action = action
+            self.animation_time = 0.0
+        self.animation_time += delta_time
+        cycle = 1.6 if action == "idle" else 1.2
+        frame = int(self.animation_time / cycle * FRAME_COUNT) % FRAME_COUNT
+        self.update_texture(action, frame)
 
     # Выбирает между патрулём, преследованием и подготовкой удара.
     def update(self, delta_time=1 / 60, player=None):
@@ -55,10 +67,11 @@ class StoneGolem(RuinKnight):
                 self.attack_kind = "punch" if gap <= self.body_width * 0.28 else "slam"
                 self.attack_time = 0.0
                 self.cooldown = enemy_settings["golem_attack_cooldown"]
-                self.update_texture("windup", 0)
+                self.loop_action = None
+                self.update_texture(self.attack_kind, 0)
                 return False
             if gap <= 0:
-                self.update_texture("idle", 0)
+                self.animate_loop("idle", delta_time)
                 return False
             step = min(self.patrol_speed * delta_time, gap)
         else:
@@ -69,7 +82,7 @@ class StoneGolem(RuinKnight):
             self.center_x, self.facing = self.right_limit, -1
         elif self.center_x <= self.left_limit:
             self.center_x, self.facing = self.left_limit, 1
-        self.update_texture("walk", 0)
+        self.animate_loop("walk", delta_time)
         return False
 
     # Проверяет попадание один раз и меняет позу после замаха.
@@ -84,35 +97,55 @@ class StoneGolem(RuinKnight):
         if self.attack_time >= self.windup + self.duration:
             self.attack_time = None
             self.update_texture("idle", 0)
-        elif self.attack_time >= self.windup:
-            self.update_texture(self.attack_kind, 0)
+        else:
+            self.update_texture(self.attack_kind, self.attack_frame())
         return hit
 
-    # Отсекает часть ударной волны за краями платформы.
+    # Кадры 1–8 показывают замах, 9–10 разгон, 11 — попадание.
+    def attack_frame(self):
+        time = self.attack_time
+        if time < self.windup:
+            return int(8 * time / self.windup)
+        if time < self.hit_time:
+            return 8 + int(2 * (time - self.windup) / (self.hit_time - self.windup))
+        recovery = self.windup + self.duration - self.hit_time
+        progress = (time - self.hit_time) / recovery
+        return min(FRAME_COUNT - 1, 10 + int(6 * progress))
+
+    # Проигрывает разрушение тела и плавно скрывает последние обломки.
+    def advance_death(self, delta_time):
+        self.animation_time += delta_time
+        if self.animation_time >= ENEMY_DEATH_DURATION:
+            return True
+        progress = self.animation_time / ENEMY_DEATH_DURATION
+        self.update_texture("death", int(progress * FRAME_COUNT))
+        self.alpha = round(255 * min(1, 4 * (1 - progress)))
+        return False
+
+    # Волна идёт от передней грани голема до края его платформы.
     def attack_bounds(self):
         if self.attack_kind == "punch":
             return super().attack_bounds()
-        radius = enemy_settings["golem_slam_range"]
-        return arcade.rect.LRBT(
-            max(self.platform_left, self.center_x - radius),
-            min(self.platform_right, self.center_x + radius),
-            self.platform_top,
-            self.platform_top + self.body_height,
-        )
+        body = self.collision_bounds()
+        if self.facing > 0:
+            left, right = body.right, self.platform_right
+        else:
+            left, right = self.platform_left, body.left
+        return arcade.rect.LRBT(left, right, body.bottom, body.top)
 
-    # От удара по земле можно уклониться прыжком или выйти за радиус.
+    # Волна задевает только героя, стоящего в подсвеченной зоне.
     def in_strike_range(self, player):
         if self.attack_kind == "punch":
             return super().in_strike_range(player)
-        return (
-            self.player_on_platform(player)
-            and abs(player.coord[0] - self.center_x)
-            <= enemy_settings["golem_slam_range"]
-        )
+        if not self.player_on_platform(player):
+            return False
+        bounds = self.attack_bounds()
+        (left, _), (right, _) = player.hitbox.get_coords()
+        return max(left, bounds.left) < min(right, bounds.right)
 
-    # Под ногами голема на всех кадрах три прозрачных пикселя.
+    # Под ногами голема на всех кадрах четыре прозрачных пикселя.
     def draw_body(self):
-        bottom = self.platform_top - 3 * self.height / self.texture.height
+        bottom = self.platform_top - 4 * self.height / self.texture.height
         rect = arcade.rect.LBWH(
             self.center_x - self.width / 2, bottom, self.width, self.height
         )
