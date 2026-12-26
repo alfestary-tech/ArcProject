@@ -1,5 +1,6 @@
 {
     "fullscreen": true,
+    "menu_heat_seconds": 2.5,
     "world_width": 2480,
     "world_height": 1440,
     "shard_platforms": [7, 15, 23],

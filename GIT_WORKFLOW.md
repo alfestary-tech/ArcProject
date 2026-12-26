@@ -26,7 +26,7 @@ cd ИМЯ_ПАПКИ_РЕПОЗИТОРИЯ
 
 ```bash
 git config --global user.name "Ваше имя"
-git config --global user.email "ваша-почта@example.com"
+git config --global user.email "steph.dorof@gmail.com"
 ```
 
 Git не сохраняет пустые папки. Чтобы сохранить структуру `assets`, добавьте в каждую пустую папку файл `.gitkeep` или добавьте в неё реальные ресурсы.
