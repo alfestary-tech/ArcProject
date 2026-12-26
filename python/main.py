@@ -16,6 +16,17 @@ WORLD_HEIGHT = settings["world_height"]
 WORLD_WIDTH = settings["world_width"]
 MENU_BUTTONS = ("play", "settings", "exit")
 HEAT_SECONDS = settings["menu_heat_seconds"]
+CONTROLS = (
+    ("A или ←", "Влево"),
+    ("D или →", "Вправо"),
+    ("Пробел", "Прыжок"),
+    ("ЛКМ", "Удар перед собой"),
+    ("M", "Пауза и выход в меню"),
+    ("R", "Начать уровень заново"),
+    ("F11", "Переключить полный экран"),
+    ("Esc", "Закрыть настройки"),
+    ("Esc", "Выйти из полного экрана в игре"),
+)
 
 
 class MyGame(arcade.Window):
@@ -38,10 +49,28 @@ class MyGame(arcade.Window):
             title, 0, 0, color=(255, 235, 206), bold=True,
             anchor_x="center", anchor_y="center"
         )
-        self.options = [
-            arcade.Text("", 0, 0, anchor_x="center", anchor_y="center")
-            for _ in range(2)
+        fonts = ("Georgia", "Times New Roman", "DejaVu Serif")
+        self.controls_title = arcade.Text(
+            "Управление", 0, 0, font_name=fonts, color=(255, 222, 169),
+            anchor_x="center", anchor_y="center"
+        )
+        self.control_rows = [
+            (
+                arcade.Text(key, 0, 0, color=(255, 208, 137), anchor_y="center"),
+                arcade.Text(action, 0, 0, font_name=fonts, anchor_y="center"),
+            )
+            for key, action in CONTROLS
         ]
+        self.settings_title = arcade.Text(
+            "Настройки", 0, 0, font_name=fonts, color=(255, 222, 169),
+            anchor_x="center", anchor_y="center"
+        )
+        self.fullscreen_label = arcade.Text(
+            "Полный экран", 0, 0, font_name=fonts, anchor_y="center"
+        )
+        self.back_label = arcade.Text(
+            "Назад", 0, 0, font_name=fonts, anchor_x="center", anchor_y="center"
+        )
         self.status = arcade.Text("", 20, height - 65, font_size=14)
         self.player_hp = arcade.Text(
             "", 20, height - 33, color=(110, 255, 195), font_size=16, bold=True
@@ -66,6 +95,7 @@ class MyGame(arcade.Window):
         self.menu_title.x = width * 0.5
         self.menu_title.y = height * 0.88
         self.menu_title.font_size = min(width / 30, height / 16)
+        self.layout_settings(width, height)
         self.hovered = None
         self.heat = 0.0
         self.camera.zoom = max(width / 1280, height / WORLD_HEIGHT)
@@ -74,8 +104,36 @@ class MyGame(arcade.Window):
         self.enemy_hp.x = width - 20
         self.follow_player()
 
+    # Масштабирует панель и выравнивает переключатель и кнопку по правому краю.
+    def layout_settings(self, width, height):
+        scale = min(width / 1080, height / 720)
+        x = min(width * 0.74, width - 290 * scale)
+        y = height / 2
+        self.panel = arcade.rect.XYWH(x, y, 492 * scale, 610 * scale)
+        switch_y = y + 177 * scale
+        back_y = y - 250 * scale
+        self.settings_buttons = (
+            arcade.rect.XYWH(x + 162 * scale, switch_y, 78 * scale, 40 * scale),
+            arcade.rect.XYWH(x + 124 * scale, back_y, 154 * scale, 48 * scale),
+        )
+        self.settings_title.position = x, y + 251 * scale
+        self.settings_title.font_size = 27 * scale
+        self.fullscreen_label.position = x - 201 * scale, switch_y
+        self.fullscreen_label.font_size = 22 * scale
+        self.controls_title.position = x, y + 120 * scale
+        self.controls_title.font_size = 19 * scale
+        for index, (key, action) in enumerate(self.control_rows):
+            row_y = y + (77 - index * 34) * scale
+            key.position = x - 201 * scale, row_y
+            action.position = x - 91 * scale, row_y
+            key.font_size = action.font_size = 14 * scale
+        self.back_label.position = x + 141 * scale, back_y
+        self.back_label.font_size = 18 * scale
+
     # Задаёт одну область для рисунка кнопки и проверки клика.
     def button_rect(self, index):
+        if self.state == "settings":
+            return self.settings_buttons[index]
         width = min(self.width * 0.24, self.height * 0.45)
         return arcade.rect.XYWH(
             self.width * 0.81, self.height * (0.67 - index * 0.17),
@@ -84,8 +142,8 @@ class MyGame(arcade.Window):
 
     # Находит кнопку под курсором на текущем экране.
     def button_at(self, x, y):
-        count = len(self.options) if self.state == "settings" else len(MENU_BUTTONS)
-        for index in range(count):
+        buttons = self.settings_buttons if self.state == "settings" else MENU_BUTTONS
+        for index in range(len(buttons)):
             left, right, bottom, top = self.button_rect(index).lrbt
             if left <= x <= right and bottom <= y <= top:
                 return index
@@ -97,24 +155,61 @@ class MyGame(arcade.Window):
         self.hovered = None
         self.heat = 0.0
 
+    # Рисует панель с золотой рамкой, переключателем и кнопкой возврата.
+    def draw_settings(self):
+        panel = self.panel
+        x, y = panel.center
+        scale = panel.width / 492
+        gold = (218, 172, 109)
+        arcade.draw_rect_filled(panel, (12, 17, 24, 235))
+        arcade.draw_rect_outline(panel, gold, 1.5 * scale)
+        inner = arcade.rect.XYWH(x, y, 480 * scale, panel.height - 12 * scale)
+        arcade.draw_rect_outline(inner, (131, 105, 76), scale)
+        self.settings_title.draw()
+        line_y = y + 218 * scale
+        for side in (-1, 1):
+            arcade.draw_line(x + side * 12 * scale, line_y,
+                             x + side * 201 * scale, line_y, gold, scale)
+        arcade.draw_rect_filled(
+            arcade.rect.XYWH(x, line_y, 8 * scale, 8 * scale), gold, tilt_angle=45
+        )
+        self.fullscreen_label.draw()
+        self.controls_title.draw()
+        for key, action in self.control_rows:
+            key.draw()
+            action.draw()
+        switch, back = self.settings_buttons
+        y = switch.y
+        radius = switch.height / 2
+        left, right = switch.left + radius, switch.right - radius
+        track = (192, 99, 32) if self.fullscreen else (65, 77, 91)
+        rim = (255, 227, 172) if self.hovered == 0 else gold
+        for size, color in ((radius, rim), (radius - 2 * scale, track)):
+            arcade.draw_rect_filled(
+                arcade.rect.XYWH(switch.center_x, y, right - left, size * 2), color
+            )
+            for end in (left, right):
+                arcade.draw_circle_filled(end, y, size, color)
+        knob = right if self.fullscreen else left
+        arcade.draw_circle_filled(knob, y, radius - 6 * scale, (255, 249, 235))
+
+        fill = (116, 65, 32) if self.hovered == 1 else (48, 39, 34)
+        arcade.draw_rect_filled(back, fill)
+        arcade.draw_rect_outline(back, gold, 1.5 * scale)
+        tip = back.left + 21 * scale
+        arcade.draw_line(tip, back.y, tip + 21 * scale, back.y, gold, 2 * scale)
+        for side in (-1, 1):
+            arcade.draw_line(tip, back.y, tip + 7 * scale,
+                             back.y + side * 7 * scale, gold, 2 * scale)
+        self.back_label.draw()
+
     # Рисует главное меню или параметры экрана поверх фона.
     def draw_menu(self):
         arcade.draw_texture_rect(self.menu_background, self.rect)
-        self.menu_title.draw()
         if self.state == "settings":
-            mode = "Вкл" if self.fullscreen else "Выкл"
-            self.options[0].text = f"Полный экран — {mode}"
-            self.options[1].text = "Назад"
-            for index, label in enumerate(self.options):
-                box = self.button_rect(index)
-                arcade.draw_rect_filled(box, (18, 19, 25, 225))
-                label.x, label.y = box.center
-                label.font_size = box.width / 16
-                label.color = (
-                    (255, 193, 103) if index == self.hovered else arcade.color.WHITE
-                )
-                label.draw()
+            self.draw_settings()
             return
+        self.menu_title.draw()
         for index, name in enumerate(MENU_BUTTONS):
             box = self.button_rect(index)
             textures = self.buttons[name]
