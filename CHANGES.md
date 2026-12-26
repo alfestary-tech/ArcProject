@@ -1,5 +1,13 @@
 # История изменений
 
+## 26.12.2026 — Направленный удар и анимации голема
+
+[`fb4f652`](https://github.com/alfestary-tech/ArcProject/commit/fb4f652ca28101a42048a65a51630683ad58ad0d)
+
+Ударная волна идёт от передней грани голема до края платформы в сторону его взгляда. За спиной голема и в прыжке герой избегает урона. Добавлены 80 кадров для покоя, ходьбы, двух атак и смерти. В обеих атаках проверка попадания совпадает с 11-м кадром.
+
+Основные файлы — `python/stone_golem.py`, `assets/stone_golem/`, `settings/enemy_settings.json`, `README.md`, `CHANGES.md`.
+
 ## 26.12.2026 — Каменный голем
 
 [`49b00e5`](https://github.com/alfestary-tech/ArcProject/commit/49b00e53d75f46b83dea7fd0fe22ee7d7246b67d)

@@ -14,7 +14,6 @@ FULLSCREEN = settings["fullscreen"]
 WORLD_HEIGHT = settings["world_height"]
 WORLD_WIDTH = settings["world_width"]
 MENU_BUTTONS = ("play", "settings", "exit")
-HEAT_SECONDS = settings["menu_heat_seconds"]
 CONTROLS = (
     ("A или ←", "Влево"),
     ("D или →", "Вправо"),
@@ -35,12 +34,11 @@ class MyGame(arcade.Window):
         self.camera = arcade.Camera2D()
         self.state = "menu"
         self.hovered = None
-        self.heat = 0.0
         self.menu_background = arcade.load_texture(f"{ASSETS}/maps/background.png")
         self.buttons = {
             name: {
                 mode: arcade.load_texture(f"{ASSETS}/buttons/{mode}/{name}.png")
-                for mode in ("normal", "hover", "lava")
+                for mode in ("normal", "hover")
             }
             for name in MENU_BUTTONS
         }
@@ -96,7 +94,6 @@ class MyGame(arcade.Window):
         self.menu_title.font_size = min(width / 30, height / 16)
         self.layout_settings(width, height)
         self.hovered = None
-        self.heat = 0.0
         self.camera.zoom = max(width / 1280, height / WORLD_HEIGHT)
         self.status.y = height - 65
         self.player_hp.y = self.enemy_hp.y = height - 33
@@ -148,11 +145,10 @@ class MyGame(arcade.Window):
                 return index
         return None
 
-    # Сбрасывает нагрев при переходе на другой экран.
+    # Сбрасывает наведение при переходе на другой экран.
     def change_state(self, state):
         self.state = state
         self.hovered = None
-        self.heat = 0.0
 
     # Рисует панель с золотой рамкой, переключателем и кнопкой возврата.
     def draw_settings(self):
@@ -214,10 +210,6 @@ class MyGame(arcade.Window):
             textures = self.buttons[name]
             active = index == self.hovered
             arcade.draw_texture_rect(textures["hover" if active else "normal"], box)
-            if active and self.heat:
-                arcade.draw_texture_rect(
-                    textures["lava"], box, alpha=round(255 * self.heat)
-                )
 
     # Ведёт камеру за героем и ограничивает обзор границами мира.
     def follow_player(self, delta_time=None):
@@ -256,6 +248,7 @@ class MyGame(arcade.Window):
         self.camera.use()
         self.level.draw()
         self.player.draw()
+        self.level.particles.draw()
         self.default_camera.use()
         self.player_hp.text = f"Пепел   {self.player.hp}/{PLAYER_MAX_HP} HP"
         self.player_hp.draw()
@@ -271,13 +264,10 @@ class MyGame(arcade.Window):
             self.status.text = "Портал открыт! Поднимись наверх"
         self.status.draw()
 
-    # Начинает нагрев заново при наведении на другую кнопку.
+    # Запоминает кнопку под курсором.
     def on_mouse_motion(self, x, y, dx, dy):
         if self.state != "game":
-            index = self.button_at(x, y)
-            if index != self.hovered:
-                self.hovered = index
-                self.heat = 0.0
+            self.hovered = self.button_at(x, y)
 
     # Обрабатывает клик по меню или удар во время игры.
     def on_mouse_press(self, x, y, button, modifiers):
@@ -330,8 +320,6 @@ class MyGame(arcade.Window):
     # Обновляет героя, уровень и камеру за один шаг игры.
     def on_update(self, delta_time):
         if self.state != "game":
-            if self.state == "menu" and self.hovered is not None:
-                self.heat = min(1.0, self.heat + delta_time / max(0.01, HEAT_SECONDS))
             return
         if not self.level.complete:
             self.player.update(WORLD_WIDTH)
