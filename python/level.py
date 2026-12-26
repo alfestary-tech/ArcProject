@@ -1,11 +1,13 @@
 import arcade
 
 from dir_path import ASSETS
-from enemy import HIT_TIME, RuinKnight
+from enemy import RuinKnight
+from stone_golem import StoneGolem
 from settings import enemy_settings, player_settings, settings
 
 
 ENEMY_PLATFORMS = settings["enemy_platforms"]
+GOLEM_PLATFORMS = settings["golem_platforms"]
 PLAYER_STOMP_DAMAGE = player_settings["stomp_damage"]
 SHARD_PLATFORMS = settings["shard_platforms"]
 SHOW_ENEMY_ATTACK_HITBOX = enemy_settings["show_attack_hitbox"]
@@ -70,8 +72,12 @@ class Level:
         self.platforms = builder.list_buildings
         self.enemies = arcade.SpriteList()
         self.dying_enemies = []
-        for platform in self.selected_platforms(ENEMY_PLATFORMS):
+        # На общей площадке голем заменяет рыцаря.
+        knights = [n for n in ENEMY_PLATFORMS if n not in GOLEM_PLATFORMS]
+        for platform in self.selected_platforms(knights):
             self.enemies.append(RuinKnight(platform))
+        for platform in self.selected_platforms(GOLEM_PLATFORMS):
+            self.enemies.append(StoneGolem(platform))
 
         self.shards = set()
         for platform in self.selected_platforms(SHARD_PLATFORMS):
@@ -165,7 +171,7 @@ class Level:
                 )
             if SHOW_ENEMY_ATTACK_HITBOX and enemy.attack_time is not None:
                 bounds = enemy.attack_bounds()
-                if enemy.attack_time < HIT_TIME:
+                if enemy.attack_time < enemy.hit_time:
                     fill = (255, 155, 0, 65)
                     outline = arcade.color.ORANGE
                 else:

@@ -6,11 +6,10 @@ from builder import Builder
 from dir_path import ASSETS
 from level import Level
 from player import Player
-from settings import enemy_settings, player_settings, settings
+from settings import player_settings, settings
 
 
 PLAYER_MAX_HP = player_settings["max_hp"]
-ENEMY_MAX_HP = enemy_settings["max_hp"]
 FULLSCREEN = settings["fullscreen"]
 WORLD_HEIGHT = settings["world_height"]
 WORLD_WIDTH = settings["world_width"]
@@ -262,7 +261,7 @@ class MyGame(arcade.Window):
         self.player_hp.draw()
         enemy = self.level.nearby_enemy(self.player)
         if enemy is not None:
-            self.enemy_hp.text = f"Рыцарь   {enemy.hp}/{ENEMY_MAX_HP} HP"
+            self.enemy_hp.text = f"{enemy.display_name}   {enemy.hp}/{enemy.max_hp} HP"
             self.enemy_hp.draw()
         if self.level.complete:
             self.status.text = "Уровень пройден!   R — сыграть снова"

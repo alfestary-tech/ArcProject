@@ -55,22 +55,30 @@ def load_frames():
 class RuinKnight(arcade.Sprite):
     """Обычный противник, патрулирующий выбранную платформу."""
 
+    display_name = "Рыцарь"
+    max_hp = ENEMY_MAX_HP
+    hit_time = HIT_TIME
+    body_width = ENEMY_WIDTH
+    body_height = ENEMY_HEIGHT
+    sprite_height = SPRITE_HEIGHT
+    get_frames = staticmethod(load_frames)
+
     # Размещает рыцаря на платформе и задаёт границы патруля.
     def __init__(self, platform, patrol_speed=63):
-        self.frames = load_frames()
+        self.frames = self.get_frames()
         super().__init__(self.frames["right", "idle"][0])
-        self.hp = ENEMY_MAX_HP
+        self.hp = self.max_hp
 
         (left, _), (right, top) = platform
-        self.scale = ENEMY_HEIGHT / SPRITE_HEIGHT
-        half_width = ENEMY_WIDTH / 2
+        self.scale = self.body_height / self.sprite_height
+        half_width = self.body_width / 2
         self.left_limit = left + half_width
         self.right_limit = right - half_width
         self.center_x = (self.left_limit + self.right_limit) / 2
         self.platform_left = left
         self.platform_right = right
         self.platform_top = top
-        self.center_y = top + ENEMY_HEIGHT / 2
+        self.center_y = top + self.body_height / 2
         self.facing = 1
         self.patrol_speed = patrol_speed
         self.animation_time = 0.0
@@ -100,7 +108,7 @@ class RuinKnight(arcade.Sprite):
             dx = player.coord[0] - self.center_x
             if dx:
                 self.facing = 1 if dx > 0 else -1
-            gap = abs(dx) - ENEMY_WIDTH / 2 - player.hitbox.get_left_gran()
+            gap = abs(dx) - self.body_width / 2 - player.hitbox.get_left_gran()
             if gap <= 0.000001:
                 if self.cooldown <= 0.000001:
                     self.attack_time = 0.0
@@ -183,18 +191,18 @@ class RuinKnight(arcade.Sprite):
     # Возвращает границы тела рыцаря для проверки ударов героя.
     def collision_bounds(self):
         return arcade.rect.LBWH(
-            self.center_x - ENEMY_WIDTH / 2,
+            self.center_x - self.body_width / 2,
             self.platform_top,
-            ENEMY_WIDTH,
-            ENEMY_HEIGHT,
+            self.body_width,
+            self.body_height,
         )
 
     # Вычисляет прямоугольную зону удара перед рыцарем.
     def attack_bounds(self):
         body = self.collision_bounds()
-        reach = ENEMY_WIDTH * ENEMY_ATTACK_RANGE
+        reach = self.body_width * ENEMY_ATTACK_RANGE
         left = body.right if self.facing > 0 else body.left - reach
-        return arcade.rect.LBWH(left, body.bottom, reach, ENEMY_HEIGHT)
+        return arcade.rect.LBWH(left, body.bottom, reach, self.body_height)
 
     # Проверяет, находится ли герой перед рыцарем в пределах удара.
     def in_strike_range(self, player):

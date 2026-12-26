@@ -7,5 +7,11 @@
     "attack_duration": 0.3,
     "attack_cooldown": 2.0,
     "show_hitbox": true,
-    "show_attack_hitbox": true
+    "show_attack_hitbox": true,
+    "golem_max_hp": 6,
+    "golem_size_ratio": 1.18,
+    "golem_attack_cooldown": 3.0,
+    "golem_windup": 0.75,
+    "golem_attack_duration": 0.42,
+    "golem_slam_range": 150
 }
